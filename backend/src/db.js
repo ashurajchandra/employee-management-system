@@ -1,34 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { config } from './config.js';
-
-const SCHEMA = `
-  CREATE TABLE IF NOT EXISTS departments (
-    id          SERIAL PRIMARY KEY,
-    name        TEXT NOT NULL,
-    description TEXT NOT NULL DEFAULT '',
-    color       TEXT NOT NULL,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-  );
-  CREATE UNIQUE INDEX IF NOT EXISTS departments_name_key ON departments (lower(name));
-
-  CREATE TABLE IF NOT EXISTS employees (
-    id            SERIAL PRIMARY KEY,
-    first_name    TEXT NOT NULL,
-    last_name     TEXT NOT NULL,
-    username      TEXT NOT NULL,
-    email         TEXT NOT NULL,
-    phone         TEXT NOT NULL DEFAULT '',
-    job_title     TEXT NOT NULL,
-    department_id INTEGER NOT NULL REFERENCES departments (id) ON DELETE RESTRICT,
-    joining_date  DATE NOT NULL,
-    status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'left')),
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
-  );
-  CREATE UNIQUE INDEX IF NOT EXISTS employees_username_key ON employees (lower(username));
-  CREATE UNIQUE INDEX IF NOT EXISTS employees_email_key ON employees (lower(email));
-  CREATE INDEX IF NOT EXISTS employees_department_idx ON employees (department_id);
-`;
+import { migrateUp } from './migrate.js';
 
 // Only runs on a completely empty database, so onboarding works from the first visit.
 const STARTER_DEPARTMENTS = `
@@ -43,7 +15,7 @@ const STARTER_DEPARTMENTS = `
 `;
 
 /** Real Postgres when a URL is given, otherwise an embedded one (no install needed). */
-async function connect(databaseUrl, dataDir) {
+export async function connect({ databaseUrl = config.databaseUrl, dataDir = '.data/pg' } = {}) {
   if (databaseUrl) {
     const { default: pg } = await import('pg');
     const pool = new pg.Pool({ connectionString: databaseUrl });
@@ -51,6 +23,24 @@ async function connect(databaseUrl, dataDir) {
     return {
       query: (sql, params) => pool.query(sql, params),
       exec: (sql) => pool.query(sql),
+      async transaction(work) {
+        const client = await pool.connect();
+        let broken;
+        try {
+          await client.query('BEGIN');
+          const result = await work({
+            query: (sql, params) => client.query(sql, params),
+            exec: (sql) => client.query(sql),
+          });
+          await client.query('COMMIT');
+          return result;
+        } catch (err) {
+          await client.query('ROLLBACK').catch((e) => { broken = e; });
+          throw err;
+        } finally {
+          client.release(broken);
+        }
+      },
       close: () => pool.end(),
     };
   }
@@ -60,13 +50,21 @@ async function connect(databaseUrl, dataDir) {
   return {
     query: (sql, params) => lite.query(sql, params),
     exec: (sql) => lite.exec(sql),
+    transaction: (work) => lite.transaction(work),
     close: () => lite.close(),
   };
 }
 
-export async function createDb({ databaseUrl = config.databaseUrl, dataDir = '.data/pg' } = {}) {
-  const db = await connect(databaseUrl, dataDir);
-  await db.exec(SCHEMA);
-  await db.query(STARTER_DEPARTMENTS);
+/** Connects and brings the schema up to date. If a migration fails, the API doesn't start. */
+export async function createDb(options) {
+  const db = await connect(options);
+  try {
+    const applied = await migrateUp(db);
+    if (applied.length) console.log(`Applied migrations: ${applied.join(', ')}`);
+    await db.query(STARTER_DEPARTMENTS);
+  } catch (err) {
+    await db.close();
+    throw err;
+  }
   return db;
 }

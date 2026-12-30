@@ -10,6 +10,13 @@ export const departmentSchema = z.object({
   color: z.string({ error: 'Pick a colour' }).regex(/^#[0-9a-fA-F]{6}$/, 'Pick a colour'),
 });
 
+const departmentId = z.coerce.number({ error: 'Choose a department' }).int().positive('Choose a department').max(2147483647);
+const percentage = z
+  .number({ error: 'Enter a percentage' })
+  .int('Use whole percentages')
+  .min(1, 'Use a percentage from 1 to 100')
+  .max(100, 'Use a percentage from 1 to 100');
+
 export const employeeSchema = z.object({
   firstName: text('a first name', 60),
   lastName: text('a last name', 60),
@@ -25,10 +32,18 @@ export const employeeSchema = z.object({
     .regex(/^(\+?[0-9 ()-]{7,20})?$/, 'Enter a valid phone number')
     .default(''),
   jobTitle: text('a job title', 80),
-  departmentId: z.coerce.number({ error: 'Choose a department' }).int().positive('Choose a department').max(2147483647),
+  allocations: z
+    .array(z.object({ departmentId, percentage }))
+    .min(1, 'Add at least one department')
+    .max(20, 'Use 20 departments or fewer')
+    .refine((list) => new Set(list.map((a) => a.departmentId)).size === list.length, 'Choose each department only once')
+    .refine((list) => list.reduce((sum, a) => sum + a.percentage, 0) <= 100, 'Allocations can add up to 100% at most')
+    .optional(),
+  // Sent by the website version from before allocations. Remove it in the clean-up release.
+  departmentId: departmentId.optional(),
   joiningDate: z.iso.date('Enter a valid joining date'),
   status: z.enum(['active', 'left']).default('active'),
-});
+}).refine((e) => e.allocations || e.departmentId, { path: ['allocations'], error: 'Add at least one department' });
 
 export const listSchema = z.object({
   search: z.string().trim().max(100).default(''),
@@ -42,7 +57,11 @@ export function parse(schema, input) {
   const result = schema.safeParse(input ?? {});
   if (result.success) return result.data;
   const fields = {};
-  for (const issue of result.error.issues) fields[issue.path.join('.')] ??= issue.message;
+  for (const issue of result.error.issues) {
+    // Problems inside one allocation are shown on the allocation list as a whole.
+    const field = issue.path[0] === 'allocations' ? 'allocations' : issue.path.join('.');
+    fields[field] ??= issue.message;
+  }
   throw new HttpError(400, 'Check the highlighted fields', fields);
 }
 

@@ -27,6 +27,15 @@ Sign in with `admin` / `admin123`. These defaults only work locally; in producti
 
 Run the API tests with `npm test` inside `backend/`.
 
+## Database changes
+
+Never edit a table by hand. Add the next numbered file to `backend/migrations/`, such as `003_add_something.sql`. The API applies new files when it starts; each runs once, in a transaction. Don't edit a file that has already run.
+
+- `npm run migrate` applies them without starting the API
+- `npm run migrate:down` undoes the latest one, if it has a `.down.sql` file
+
+The move to several departments per employee is described in [docs/release-allocations.md](docs/release-allocations.md).
+
 ## Demo data
 
 To load 50 departments and 200 made-up employees, stop the API and run `npm run seed` inside `backend/`. It runs once per database, never changes records that already exist, and doesn't bring back demo records you delete.
@@ -35,7 +44,9 @@ On Render, `SEED_DEMO_DATA` in `render.yaml` does the same when the API starts. 
 
 ## What it stores
 
-**Employee**: first name, last name, username, email, phone (optional), job title, department, joining date, status (active or left). Usernames and emails are unique.
+**Employee**: first name, last name, username, email, phone (optional), job title, joining date, status (active or left). Usernames and emails are unique.
+
+**Allocation**: links an employee to a department with a percentage from 1 to 100. An employee has at least one, and their total can be at most 100%.
 
 **Department**: name, description, badge colour. A department with employees can't be deleted.
 

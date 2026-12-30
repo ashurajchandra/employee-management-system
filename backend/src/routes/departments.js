@@ -4,7 +4,7 @@ import { departmentSchema, parse, parseId } from '../validation.js';
 
 const SELECT = `
   SELECT d.id, d.name, d.description, d.color,
-         (SELECT count(*)::int FROM employees e WHERE e.department_id = d.id) AS "employeeCount"
+         (SELECT count(*)::int FROM employee_allocations a WHERE a.department_id = d.id) AS "employeeCount"
   FROM departments d`;
 
 export function departmentRoutes(db) {
