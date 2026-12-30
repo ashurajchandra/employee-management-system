@@ -27,6 +27,12 @@ Sign in with `admin` / `admin123`. These defaults only work locally; in producti
 
 Run the API tests with `npm test` inside `backend/`.
 
+## Demo data
+
+To load 50 departments and 200 made-up employees, stop the API and run `npm run seed` inside `backend/`. It runs once per database, never changes records that already exist, and doesn't bring back demo records you delete.
+
+On Render, `SEED_DEMO_DATA` in `render.yaml` does the same when the API starts. Remove it before deploying a fresh database for real use.
+
 ## What it stores
 
 **Employee**: first name, last name, username, email, phone (optional), job title, department, joining date, status (active or left). Usernames and emails are unique.

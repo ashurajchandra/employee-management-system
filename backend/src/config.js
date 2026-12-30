@@ -14,5 +14,6 @@ export const config = {
   adminUsername: required('ADMIN_USERNAME', 'admin'),
   adminPassword: required('ADMIN_PASSWORD', 'admin123'),
   jwtSecret: required('JWT_SECRET', 'local-development-only'),
+  seedDemoData: process.env.SEED_DEMO_DATA === 'true',
   corsOrigin: process.env.CORS_ORIGIN || '*',
 };
