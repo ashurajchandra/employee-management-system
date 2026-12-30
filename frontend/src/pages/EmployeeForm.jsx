@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
+import { total } from '../allocations.js';
+import AllocationFields from '../components/AllocationFields.jsx';
 import Badge from '../components/Badge.jsx';
 import ConfirmButton from '../components/ConfirmButton.jsx';
 import Field from '../components/Field.jsx';
@@ -8,7 +10,7 @@ import { today } from '../dates.js';
 
 const blank = () => ({
   firstName: '', lastName: '', username: '', email: '', phone: '',
-  jobTitle: '', departmentId: '', joiningDate: today(), status: 'active',
+  jobTitle: '', allocations: [{ key: 'first', departmentId: '', percentage: '100' }], joiningDate: today(), status: 'active',
 });
 
 const suggestUsername = (first, last) =>
@@ -36,8 +38,13 @@ export default function EmployeeForm() {
       ([list, found]) => {
         setDepartments(list);
         if (!found) return;
-        const { department, code: foundCode, id: _id, ...rest } = found;
-        setEmployee({ ...rest, departmentId: String(department.id) });
+        const { department: _department, allocations, code: foundCode, id: _id, ...rest } = found;
+        setEmployee({
+          ...rest,
+          allocations: allocations.map((a) => ({
+            key: `d${a.department.id}`, departmentId: String(a.department.id), percentage: String(a.percentage),
+          })),
+        });
         setCode(foundCode);
       },
       (err) => err.name !== 'AbortError' && setMessage(err.message),
@@ -85,7 +92,14 @@ export default function EmployeeForm() {
   const name = `${employee.firstName} ${employee.lastName}`.trim();
   const submit = (event) => {
     event.preventDefault();
-    run(() => api.saveEmployee(id, employee), id ? `${name}'s details were saved.` : `${name} was onboarded.`);
+    if (total(employee.allocations) > 100) {
+      formRef.current.querySelector('.allocations input').focus();
+      return;
+    }
+    const allocations = employee.allocations.map((a) => ({
+      departmentId: Number(a.departmentId), percentage: Number(a.percentage),
+    }));
+    run(() => api.saveEmployee(id, { ...employee, allocations }), id ? `${name}'s details were saved.` : `${name} was onboarded.`);
   };
 
   return (
@@ -113,15 +127,12 @@ export default function EmployeeForm() {
           </fieldset>
           <fieldset>
             <legend>Job</legend>
-            <div className="pair">
-              <Field label="Department" error={errors.departmentId}>
-                <select required {...bind('departmentId')}>
-                  <option value="" disabled>Choose a department</option>
-                  {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
-              </Field>
-              <Field label="Job title" error={errors.jobTitle}><input required maxLength={80} {...bind('jobTitle')} /></Field>
-            </div>
+            <Field label="Job title" error={errors.jobTitle}><input required maxLength={80} {...bind('jobTitle')} /></Field>
+            <AllocationFields value={employee.allocations} departments={departments} error={errors.allocations}
+              onChange={(allocations) => {
+                setErrors((e) => ({ ...e, allocations: undefined }));
+                setEmployee((current) => ({ ...current, allocations }));
+              }} />
             <div className="pair">
               <Field label="Joining date" error={errors.joiningDate}><input type="date" required max="9999-12-31" {...bind('joiningDate')} /></Field>
               {id && (
@@ -142,7 +153,9 @@ export default function EmployeeForm() {
             )}
           </div>
         </form>
-        <Badge employee={employee} code={code} department={departments.find((d) => String(d.id) === String(employee.departmentId))} />
+        <Badge employee={employee} code={code} allocations={employee.allocations
+          .map((a) => ({ ...a, department: departments.find((d) => String(d.id) === a.departmentId) }))
+          .filter((a) => a.department)} />
       </div>
     </>
   );

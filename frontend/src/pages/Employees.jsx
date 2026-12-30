@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api.js';
+import { colorBand } from '../allocations.js';
 import { employeeStatus, formatDay } from '../dates.js';
 
 export default function Employees() {
@@ -93,18 +94,22 @@ export default function Employees() {
         <>
           <table className="people">
             <thead>
-              <tr><th>Employee</th><th>Department</th><th>Job title</th><th>Joining date</th><th>Status</th></tr>
+              <tr><th>Employee</th><th>Departments</th><th>Job title</th><th>Joining date</th><th>Status</th></tr>
             </thead>
             <tbody>
               {result.items.map((e) => {
                 const status = employeeStatus(e);
                 return (
-                  <tr key={e.id} style={{ '--dept': e.department.color }}>
+                  <tr key={e.id} style={{ '--band': colorBand(e.allocations) }}>
                     <td className="who">
                       <Link to={`/employees/${e.id}`}>{e.firstName} {e.lastName}</Link>
                       <span className="muted">{e.username}</span>
                     </td>
-                    <td data-label="Department">{e.department.name}</td>
+                    <td data-label="Departments">
+                      {e.allocations.map((a) => (
+                        <span className="share" key={a.department.id}>{a.department.name} <span className="muted">{a.percentage}%</span></span>
+                      ))}
+                    </td>
                     <td data-label="Job title">{e.jobTitle}</td>
                     <td data-label="Joining date">{formatDay(e.joiningDate)}</td>
                     <td data-label="Status"><span className={`status ${status.key}`}>{status.label}</span></td>
